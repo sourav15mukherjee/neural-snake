@@ -1,0 +1,10 @@
+# Neural Snake
+
+node_modules/
+.DS_Store
+*.log
+.env
+.vscode/
+.idea/
+dist/
+build/

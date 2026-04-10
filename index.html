@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neural Snake 🧠🐍</title>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --card-bg: #16213e;
+            --accent-green: #00ff88;
+            --accent-red: #ff4757;
+            --accent-gold: #ffcf33;
+            --text-color: #e9ecef;
+            --panel-border: #0f3460;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        header {
+            text-align: center;
+            padding: 20px;
+            width: 100%;
+        }
+
+        h1 { margin: 0; font-size: 2rem; letter-spacing: 2px; }
+        p.subtitle { margin: 5px 0 0; color: #888; font-size: 0.9rem; }
+
+        .main-container {
+            display: flex;
+            width: 95vw;
+            max-width: 1200px;
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        /* Responsive Layout */
+        @media (max-width: 900px) {
+            .main-container { flex-direction: column; align-items: center; }
+            .game-view, .stats-panel { width: 100% !important; }
+        }
+
+        /* Left Side - Game View */
+        .game-view {
+            flex: 6;
+            background: var(--card-bg);
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 2px solid var(--panel-border);
+        }
+
+        .game-view.champion {
+            border-color: var(--accent-gold);
+            box-shadow: 0 0 20px rgba(255, 207, 51, 0.3);
+        }
+
+        canvas#gameCanvas {
+            background-color: #0d1b2a;
+            border-radius: 4px;
+            image-rendering: pixelated;
+            width: 100%;
+            height: auto;
+            max-width: 500px;
+        }
+
+        /* Right Side - Stats Panel */
+        .stats-panel {
+            flex: 4;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 40%;
+        }
+
+        .stat-card {
+            background: var(--card-bg);
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid var(--panel-border);
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .slider-container { flex-grow: 1; }
+        input[type=range] { width: 100%; cursor: pointer; }
+
+        input[type=number] {
+            width: 60px;
+            padding: 5px;
+            border-radius: 4px;
+            border: 1px solid var(--panel-border);
+            background: #0d1b2a;
+            color: white;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.2s;
+            background: #4e4e50;
+            color: white;
+        }
+
+        button:hover { filter: brightness(1.2); }
+        button.primary { background: var(--accent-green); color: #1a1a2e; }
+        button.danger { background: var(--accent-red); }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-label { font-size: 0.75rem; color: #888; text-transform: uppercase; }
+        .stat-value { font-size: 1.1rem; font-weight: bold; }
+
+        canvas#chartCanvas, canvas#nnCanvas {
+            width: 100%;
+            background: #0d1b2a;
+            border-radius: 8px;
+            margin-top: 10px;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: bold;
+            margin-left: 5px;
+        }
+        .badge-gold { background: var(--accent-gold); color: black; }
+
+        #debugInfo {
+            font-family: monospace;
+            font-size: 12px;
+            margin-top: 10px;
+            color: var(--accent-green);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Neural Snake 🧠🐍</h1>
+        <p class="subtitle">Real-time Neuroevolution: Watch the AI learn to find food</p>
+    </header>
+
+    <div class="main-container">
+        <!-- GAME AREA -->
+        <div class="game-view" id="gameViewBox">
+            <div style="width: 100%; display: flex; justify-content: space-between; margin-bottom: 10px;">
+                <span id="currentStatus">Gen 1 | Snake 1/20</span>
+                <span id="fitnessDisplay">Score: 0 | Steps: 0</span>
+            </div>
+            <canvas id="gameCanvas" width="400" height="400"></canvas>
+            <div id="debugInfo">Awaiting initialization...</div>
+        </div>
+
+        <!-- STATS AREA -->
+        <div class="stats-panel">
+            <!-- Controls -->
+            <div class="stat-card">
+                <div class="controls">
+                    <div class="control-row">
+                        <label>Speed: <span id="speedVal">5x</span></label>
+                        <div class="slider-container">
+                            <input type="range" id="speedSlider" min="1" max="100" value="5">
+                        </div>
+                    </div>
+                    <div class="control-row">
+                        <button id="pauseBtn" class="primary" style="flex: 1;">Pause</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Hyperparameters -->
+            <div class="stat-card">
+                <span class="stat-label">Training Config (Requires Reset)</span>
+                <div class="stat-grid" style="margin-top: 10px; margin-bottom: 10px;">
+                    <div class="stat-item">
+                        <span class="stat-label">Hidden Nodes</span>
+                        <input type="number" id="cfgHidden" value="16" min="4" max="64">
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Population Size</span>
+                        <input type="number" id="cfgPop" value="20" min="10" max="200">
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Mutation Rate</span>
+                        <input type="number" id="cfgMutRate" value="0.05" min="0.01" max="1.0" step="0.01">
+                    </div>
+                </div>
+                <button id="resetBtn" class="danger" style="width: 100%;">Apply & Retrain</button>
+            </div>
+
+            <!-- Global Stats -->
+            <div class="stat-card">
+                <div class="stat-grid">
+                    <div class="stat-item">
+                        <span class="stat-label">Best Score</span>
+                        <span class="stat-value" id="bestEver">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Avg Fitness</span>
+                        <span class="stat-value" id="genAvg">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Gen Best Score</span>
+                        <span class="stat-value" id="genBest">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Current Gen</span>
+                        <span class="stat-value" id="genCount">1</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- NN Visualizer -->
+            <div class="stat-card">
+                <span class="stat-label">Neural Network</span>
+                <canvas id="nnCanvas" width="400" height="200"></canvas>
+            </div>
+
+            <!-- Progress Chart -->
+            <div class="stat-card">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span class="stat-label">Progress History</span>
+                    <button id="downloadBtn" style="padding: 2px 8px; font-size: 0.7rem;">Download Stats</button>
+                </div>
+                <canvas id="chartCanvas" width="400" height="150"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * --- CONFIGURATION ---
+         */
+        const GRID_SIZE = 20;
+        let POPULATION_SIZE = 20;
+        const INPUTS = 11;
+        let HIDDEN = 16;
+        const OUTPUTS = 3;
+        const MAX_STEPS_WITHOUT_FOOD = 200;
+        let MUTATION_RATE = 0.05;
+
+        /**
+         * --- NEURAL NETWORK ---
+         */
+        class NeuralNetwork {
+            constructor(weights = null) {
+                if (weights) {
+                    this.weights1 = weights.w1;
+                    this.biases1 = weights.b1;
+                    this.weights2 = weights.w2;
+                    this.biases2 = weights.b2;
+                } else {
+                    this.weights1 = this.randomMatrix(HIDDEN, INPUTS);
+                    this.biases1 = this.randomArray(HIDDEN);
+                    this.weights2 = this.randomMatrix(OUTPUTS, HIDDEN);
+                    this.biases2 = this.randomArray(OUTPUTS);
+                }
+            }
+
+            randomMatrix(rows, cols) {
+                return Array.from({ length: rows }, () => this.randomArray(cols));
+            }
+
+            randomArray(len) {
+                return Array.from({ length: len }, () => Math.random() * 2 - 1);
+            }
+
+            relu(x) { return Math.max(0, x); }
+
+            predict(inputs) {
+                // Layer 1
+                let hidden = new Array(HIDDEN).fill(0);
+                for (let i = 0; i < HIDDEN; i++) {
+                    let sum = this.biases1[i];
+                    for (let j = 0; j < INPUTS; j++) {
+                        sum += inputs[j] * this.weights1[i][j];
+                    }
+                    hidden[i] = this.relu(sum);
+                }
+
+                // Layer 2 (Output)
+                let outputs = new Array(OUTPUTS).fill(0);
+                for (let i = 0; i < OUTPUTS; i++) {
+                    let sum = this.biases2[i];
+                    for (let j = 0; j < HIDDEN; j++) {
+                        sum += hidden[j] * this.weights2[i][j];
+                    }
+                    outputs[i] = sum; // Raw logits for decision
+                }
+
+                this.lastHidden = hidden; // For visualization
+                this.lastInputs = inputs; 
+                this.lastOutputs = outputs;
+
+                return outputs.indexOf(Math.max(...outputs));
+            }
+
+            clone() {
+                return new NeuralNetwork({
+                    w1: JSON.parse(JSON.stringify(this.weights1)),
+                    b1: JSON.parse(JSON.stringify(this.biases1)),
+                    w2: JSON.parse(JSON.stringify(this.weights2)),
+                    b2: JSON.parse(JSON.stringify(this.biases2))
+                });
+            }
+        }
+
+        /**
+         * --- SNAKE GAME LOGIC ---
+         */
+        class SnakeGame {
+            constructor(brain) {
+                this.brain = brain;
+                this.reset();
+            }
+
+            reset() {
+                this.snake = [
+                    { x: 10, y: 10 },
+                    { x: 10, y: 11 },
+                    { x: 10, y: 12 }
+                ];
+                this.dir = { x: 0, y: -1 }; // Initial: Up
+                this.food = this.spawnFood();
+                this.score = 0;
+                this.steps = 0;
+                this.stepsSinceFood = 0;
+                this.dead = false;
+                this.fitness = 0;
+            }
+
+            spawnFood() {
+                let newFood;
+                while (true) {
+                    newFood = {
+                        x: Math.floor(Math.random() * GRID_SIZE),
+                        y: Math.floor(Math.random() * GRID_SIZE)
+                    };
+                    let collision = this.snake.some(s => s.x === newFood.x && s.y === newFood.y);
+                    if (!collision) break;
+                }
+                return newFood;
+            }
+
+            getInputs() {
+                const head = this.snake[0];
+                const inputs = new Array(INPUTS).fill(0);
+
+                // Directions relative to current movement
+                // outputs: [0=straight, 1=left, 2=right]
+                const look = (offset) => {
+                    const nx = head.x + offset.x;
+                    const ny = head.y + offset.y;
+                    if (nx < 0 || nx >= GRID_SIZE || ny < 0 || ny >= GRID_SIZE) return 1;
+                    if (this.snake.some(s => s.x === nx && s.y === ny)) return 1;
+                    return 0;
+                };
+
+                // Current dir vectors
+                const dirL = { x: this.dir.y, y: -this.dir.x };
+                const dirR = { x: -this.dir.y, y: this.dir.x };
+
+                // 1-3: Danger detections
+                inputs[0] = look(this.dir);
+                inputs[1] = look(dirL);
+                inputs[2] = look(dirR);
+
+                // 4-7: Current Heading (one-hot)
+                inputs[3] = (this.dir.y === -1) ? 1 : 0; // Up
+                inputs[4] = (this.dir.y === 1) ? 1 : 0;  // Down
+                inputs[5] = (this.dir.x === -1) ? 1 : 0; // Left
+                inputs[6] = (this.dir.x === 1) ? 1 : 0;  // Right
+
+                // 8-11: Food relative direction
+                inputs[7] = (this.food.y < head.y) ? 1 : 0; // Food Up
+                inputs[8] = (this.food.y > head.y) ? 1 : 0; // Food Down
+                inputs[9] = (this.food.x < head.x) ? 1 : 0; // Food Left
+                inputs[10] = (this.food.x > head.x) ? 1 : 0; // Food Right
+
+                return inputs;
+            }
+
+            update() {
+                if (this.dead) return;
+
+                const inputs = this.getInputs();
+                const action = this.brain.predict(inputs);
+
+                // Update Direction based on relative turn
+                if (action === 1) { // Left
+                    const temp = this.dir.x;
+                    this.dir.x = this.dir.y;
+                    this.dir.y = -temp;
+                } else if (action === 2) { // Right
+                    const temp = this.dir.x;
+                    this.dir.x = -this.dir.y;
+                    this.dir.y = temp;
+                }
+
+                const head = { x: this.snake[0].x + this.dir.x, y: this.snake[0].y + this.dir.y };
+
+                // Check collisions
+                if (head.x < 0 || head.x >= GRID_SIZE || head.y < 0 || head.y >= GRID_SIZE ||
+                    this.snake.some(s => s.x === head.x && s.y === head.y)) {
+                    this.die();
+                    return;
+                }
+
+                this.snake.unshift(head);
+                this.steps++;
+                this.stepsSinceFood++;
+
+                if (head.x === this.food.x && head.y === this.food.y) {
+                    this.score++;
+                    this.stepsSinceFood = 0;
+                    this.food = this.spawnFood();
+                } else {
+                    this.snake.pop();
+                }
+
+                if (this.stepsSinceFood > MAX_STEPS_WITHOUT_FOOD) {
+                    this.die();
+                }
+            }
+
+            die() {
+                this.dead = true;
+                this.fitness = (this.score * 1000) + this.steps;
+            }
+        }
+
+        /**
+         * --- GENETIC ALGORITHM ---
+         */
+        class Evolution {
+            constructor() {
+                this.generation = 1;
+                this.population = Array.from({ length: POPULATION_SIZE }, () => new NeuralNetwork());
+                this.history = []; // {avg, best, score}
+                this.bestEver = 0;
+            }
+
+            nextGeneration(finishedPop) {
+                // Sort by fitness
+                finishedPop.sort((a, b) => b.fitness - a.fitness);
+
+                const bestScoreThisGen = finishedPop[0].score;
+                const bestFitnessThisGen = finishedPop[0].fitness;
+                const avgFitnessThisGen = finishedPop.reduce((acc, curr) => acc + curr.fitness, 0) / POPULATION_SIZE;
+                
+                this.history.push({ avg: avgFitnessThisGen, best: bestFitnessThisGen, score: bestScoreThisGen });
+                if (bestScoreThisGen > this.bestEver) this.bestEver = bestScoreThisGen;
+
+                const nextPop = [];
+
+                // 1. Elitism: Keep top 4
+                const elitesCount = Math.min(4, POPULATION_SIZE);
+                for (let i = 0; i < elitesCount; i++) {
+                    nextPop.push(finishedPop[i].brain.clone());
+                }
+
+                // 2. Offspring: Generate remaining
+                const topPerformers = finishedPop.slice(0, Math.min(8, POPULATION_SIZE));
+                
+                while (nextPop.length < POPULATION_SIZE) {
+                    const p1 = this.tournamentSelection(topPerformers);
+                    const p2 = this.tournamentSelection(topPerformers);
+                    const child = this.crossover(p1.brain, p2.brain);
+                    this.mutate(child);
+                    nextPop.push(child);
+                }
+
+                this.population = nextPop;
+                this.generation++;
+            }
+
+            tournamentSelection(pool) {
+                // Pick 3 random, return best of 3
+                let best = null;
+                for (let i = 0; i < 3; i++) {
+                    const candidate = pool[Math.floor(Math.random() * pool.length)];
+                    if (!best || candidate.fitness > best.fitness) best = candidate;
+                }
+                return best;
+            }
+
+            crossover(b1, b2) {
+                const childWeights = {
+                    w1: this.crossMatrix(b1.weights1, b2.weights1),
+                    b1: this.crossArray(b1.biases1, b2.biases1),
+                    w2: this.crossMatrix(b1.weights2, b2.weights2),
+                    b2: this.crossArray(b1.biases2, b2.biases2)
+                };
+                return new NeuralNetwork(childWeights);
+            }
+
+            crossMatrix(m1, m2) {
+                return m1.map((row, i) => row.map((val, j) => Math.random() < 0.5 ? val : m2[i][j]));
+            }
+
+            crossArray(a1, a2) {
+                return a1.map((val, i) => Math.random() < 0.5 ? val : a2[i]);
+            }
+
+            mutate(nn) {
+                const rate = MUTATION_RATE;
+                const amt = 0.5;
+
+                const mutateVal = (v) => Math.random() < rate ? v + (Math.random() * amt * 2 - amt) : v;
+
+                nn.weights1 = nn.weights1.map(row => row.map(mutateVal));
+                nn.biases1 = nn.biases1.map(mutateVal);
+                nn.weights2 = nn.weights2.map(row => row.map(mutateVal));
+                nn.biases2 = nn.biases2.map(mutateVal);
+            }
+        }
+
+        /**
+         * --- APP / RENDERING ---
+         */
+        const gCanvas = document.getElementById('gameCanvas');
+        const ctx = gCanvas.getContext('2d');
+        const nnCanvas = document.getElementById('nnCanvas');
+        const nnCtx = nnCanvas.getContext('2d');
+        const chartCanvas = document.getElementById('chartCanvas');
+        const chartCtx = chartCanvas.getContext('2d');
+
+        const speedSlider = document.getElementById('speedSlider');
+        const speedVal = document.getElementById('speedVal');
+        const pauseBtn = document.getElementById('pauseBtn');
+        const resetBtn = document.getElementById('resetBtn');
+
+        let evolution = new Evolution();
+        let currentSnakeIdx = 0;
+        let currentGame = new SnakeGame(evolution.population[0]);
+        let resultsThisGen = [];
+        let isPaused = false;
+        let speed = 5;
+
+        // UI Updates
+        function updateUI() {
+            document.getElementById('currentStatus').innerText = `Gen ${evolution.generation} | Snake ${currentSnakeIdx + 1}/${POPULATION_SIZE}`;
+            document.getElementById('fitnessDisplay').innerText = `Score: ${currentGame.score} | Steps: ${currentGame.steps}`;
+            document.getElementById('genCount').innerText = evolution.generation;
+            document.getElementById('bestEver').innerText = evolution.bestEver;
+            
+            if (evolution.history.length > 0) {
+                const last = evolution.history[evolution.history.length - 1];
+                document.getElementById('genAvg').innerText = Math.round(last.avg);
+                document.getElementById('genBest').innerText = last.score;
+            }
+
+            const isTop = (evolution.bestEver > 0 && currentGame.score >= evolution.bestEver);
+            document.getElementById('gameViewBox').className = isTop ? 'game-view champion' : 'game-view';
+        }
+
+        function drawGame() {
+            ctx.clearRect(0, 0, gCanvas.width, gCanvas.height);
+            const cellSize = gCanvas.width / GRID_SIZE;
+
+            // Food
+            ctx.fillStyle = '#ff4757';
+            ctx.beginPath();
+            ctx.arc((currentGame.food.x + 0.5) * cellSize, (currentGame.food.y + 0.5) * cellSize, cellSize/3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Snake
+            currentGame.snake.forEach((s, i) => {
+                ctx.fillStyle = (i === 0) ? '#00ff88' : '#00a85a';
+                if (i === 0 && evolution.bestEver > 0 && currentGame.score >= evolution.bestEver) {
+                    ctx.fillStyle = '#ffcf33'; // Highlight current champion
+                }
+                ctx.fillRect(s.x * cellSize + 1, s.y * cellSize + 1, cellSize - 2, cellSize - 2);
+            });
+        }
+
+        function drawNN() {
+            nnCtx.clearRect(0, 0, nnCanvas.width, nnCanvas.height);
+            const brain = currentGame.brain;
+            if (!brain.lastInputs) return;
+
+            const layers = [INPUTS, HIDDEN, OUTPUTS];
+            const layerX = [30, 200, 370];
+            const nodeRadius = 6;
+
+            // Draw connections
+            // (Inputs to Hidden)
+            for (let i = 0; i < INPUTS; i++) {
+                for (let j = 0; j < HIDDEN; j++) {
+                    const weight = brain.weights1[j][i];
+                    if (Math.abs(weight) < 0.1) continue;
+                    nnCtx.beginPath();
+                    nnCtx.lineWidth = Math.abs(weight) * 0.5;
+                    nnCtx.strokeStyle = weight > 0 ? `rgba(0, 255, 136, ${Math.abs(weight)*0.3})` : `rgba(255, 71, 87, ${Math.abs(weight)*0.3})`;
+                    nnCtx.moveTo(layerX[0], 20 + i * 16);
+                    nnCtx.lineTo(layerX[1], 10 + j * 12);
+                    nnCtx.stroke();
+                }
+            }
+
+            // Draw Nodes
+            // Inputs
+            brain.lastInputs.forEach((val, i) => {
+                nnCtx.fillStyle = val > 0 ? '#00ff88' : '#333';
+                nnCtx.beginPath();
+                nnCtx.arc(layerX[0], 20 + i * 16, nodeRadius, 0, Math.PI*2);
+                nnCtx.fill();
+            });
+
+            // Hidden
+            brain.lastHidden.forEach((val, i) => {
+                nnCtx.fillStyle = val > 0 ? '#00ff88' : '#333';
+                nnCtx.beginPath();
+                nnCtx.arc(layerX[1], 10 + i * 12, nodeRadius, 0, Math.PI*2);
+                nnCtx.fill();
+            });
+
+            // Outputs
+            const maxIdx = brain.lastOutputs.indexOf(Math.max(...brain.lastOutputs));
+            brain.lastOutputs.forEach((val, i) => {
+                nnCtx.fillStyle = (i === maxIdx) ? '#00ff88' : '#333';
+                nnCtx.beginPath();
+                nnCtx.arc(layerX[2], 50 + i * 40, nodeRadius + 2, 0, Math.PI*2);
+                nnCtx.fill();
+                
+                nnCtx.font = "10px sans-serif";
+                nnCtx.fillStyle = "white";
+                const labels = ["ST", "L", "R"];
+                nnCtx.fillText(labels[i], layerX[2] + 10, 54 + i * 40);
+            });
+        }
+
+        function drawChart() {
+            if (evolution.history.length < 2) return;
+            chartCtx.clearRect(0, 0, chartCanvas.width, chartCanvas.height);
+            
+            const data = evolution.history.slice(-50);
+            const maxVal = Math.max(...data.map(d => d.best)) || 1;
+            const stepX = chartCanvas.width / (data.length - 1);
+            const scaleY = (chartCanvas.height - 20) / maxVal;
+
+            // Best Line (Green)
+            chartCtx.beginPath();
+            chartCtx.strokeStyle = '#00ff88';
+            chartCtx.lineWidth = 2;
+            data.forEach((d, i) => {
+                const x = i * stepX;
+                const y = chartCanvas.height - 10 - (d.best * scaleY);
+                if (i === 0) chartCtx.moveTo(x, y); else chartCtx.lineTo(x, y);
+            });
+            chartCtx.stroke();
+
+            // Avg Line (Blue)
+            chartCtx.beginPath();
+            chartCtx.strokeStyle = '#3498db';
+            chartCtx.lineWidth = 1;
+            data.forEach((d, i) => {
+                const x = i * stepX;
+                const y = chartCanvas.height - 10 - (d.avg * scaleY);
+                if (i === 0) chartCtx.moveTo(x, y); else chartCtx.lineTo(x, y);
+            });
+            chartCtx.stroke();
+        }
+
+        function update() {
+            if (isPaused) return;
+
+            // Speed multiplier
+            for (let i = 0; i < speed; i++) {
+                currentGame.update();
+                if (currentGame.dead) {
+                    resultsThisGen.push({
+                        brain: currentGame.brain,
+                        fitness: currentGame.fitness,
+                        score: currentGame.score
+                    });
+
+                    currentSnakeIdx++;
+                    if (currentSnakeIdx < POPULATION_SIZE) {
+                        currentGame = new SnakeGame(evolution.population[currentSnakeIdx]);
+                    } else {
+                        // Generation done
+                        evolution.nextGeneration(resultsThisGen);
+                        resultsThisGen = [];
+                        currentSnakeIdx = 0;
+                        currentGame = new SnakeGame(evolution.population[0]);
+                        drawChart();
+                    }
+                }
+            }
+
+            drawGame();
+            drawNN();
+            updateUI();
+        }
+
+        // Loop
+        function gameLoop() {
+            update();
+            setTimeout(gameLoop, 100); // Base loop 100ms, accelerated by speed factor
+        }
+
+        // Events
+        speedSlider.addEventListener('input', (e) => {
+            speed = parseInt(e.target.value);
+            speedVal.innerText = speed + 'x';
+        });
+
+        pauseBtn.addEventListener('click', () => {
+            isPaused = !isPaused;
+            pauseBtn.innerText = isPaused ? 'Resume' : 'Pause';
+            pauseBtn.className = isPaused ? '' : 'primary';
+        });
+
+        resetBtn.addEventListener('click', () => {
+            if (confirm("Apply settings and start training from scratch?")) {
+                // Apply configurations from the UI
+                HIDDEN = parseInt(document.getElementById('cfgHidden').value) || 16;
+                POPULATION_SIZE = parseInt(document.getElementById('cfgPop').value) || 20;
+                MUTATION_RATE = parseFloat(document.getElementById('cfgMutRate').value) || 0.05;
+
+                evolution = new Evolution();
+                currentSnakeIdx = 0;
+                currentGame = new SnakeGame(evolution.population[0]);
+                resultsThisGen = [];
+                drawChart();
+                document.getElementById('debugInfo').innerText = `Evolution active. Inputs: 11 | Hidden: ${HIDDEN} | Output: 3`;
+            }
+        });
+
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            const content = JSON.stringify(evolution.history, null, 2);
+            const blob = new Blob([content], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `neural_snake_gen_${evolution.generation}.json`;
+            a.click();
+        });
+
+        // Initialize
+        window.onload = () => {
+            document.getElementById('debugInfo').innerText = "Evolution active. Inputs: 11 | Hidden: 16 | Output: 3";
+            gameLoop();
+        };
+    </script>
+</body>
+</html>
